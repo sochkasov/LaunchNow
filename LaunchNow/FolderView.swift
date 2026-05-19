@@ -170,12 +170,6 @@ struct FolderView: View {
                         .onSubmit {
                             finishEditing()
                         }
-                        .onTapGesture(count: 2) {
-                            finishEditing()
-                        }
-                        .onTapGesture {
-                            finishEditing()
-                        }
                 } else {
                     Text(folder.name)
                         .font(.title)

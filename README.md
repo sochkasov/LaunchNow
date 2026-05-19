@@ -22,6 +22,7 @@
 
 - **🎨 Dual Style Support** — Switch between the fullscreen Launchpad style and the new window style
 - **📁 Folder Management** — Drag an app onto another app to quickly create a folder; drag apps in/out of folders freely
+- **🗂️ App Grouping Workflows** — Group apps by drag-and-drop, right-click context menus, or mouse area selection with folder name confirmation
 - **🔄 Icon Rearrangement** — Drag and drop app icons to customize your layout with smooth animations
 - **🔒 Lock Mode** — Hold the `Option` key to enable lock mode, preventing other icons from moving while you create folders or add apps to folders
 - **🔍 App Search** — Real-time search across all apps including those inside folders

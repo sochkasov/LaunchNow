@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "Classic Launchpad (Fullscreen)";
 "ShowAppName" = "Show app name";
+"EnableGrouping" = "Ativar agrupamento de apps";
 "ScrollSensitivity" = "Scrolling sensitivity";
 "Low" = "Low";
 "High" = "High";
@@ -31,7 +32,7 @@
 "NoAppsFound" = "No Apps Found";
 
 //FolderView
-"FolderName" = "FolderName";
+"FolderName" = "Nome da pasta";
 
 //FolderInfo
 "Untitled" = "Untitled";
@@ -56,7 +57,7 @@
 "Add" = "Add";
 "AddFolder" = "Add folder";
 "ResetToDefault" = "Reset to default";
-"NoFolders" = "No folders";
+"NoFolders" = "Nenhuma pasta";
 
 "IconSize" = "Icon size";
 "Small" = "Small";
@@ -68,6 +69,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "Mover para pasta";
+"CreateNewFolder" = "Criar nova pasta";
+"UngroupFolder" = "Desagrupar pasta";
+"NameSelectedGroup" = "Nome do grupo";
+"NameSelectedGroupMessage" = "Digite um nome de pasta para agrupar os apps selecionados.";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

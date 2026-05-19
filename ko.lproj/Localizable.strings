@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "클래식 Launchpad (전체화면)";
 "ShowAppName" = "앱 이름 표시";
+"EnableGrouping" = "앱 그룹화 활성화";
 "ScrollSensitivity" = "스크롤 민감도";
 "Low" = "낮음";
 "High" = "높음";
@@ -68,6 +69,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "폴더로 이동";
+"CreateNewFolder" = "새 폴더 만들기";
+"UngroupFolder" = "폴더 그룹 해제";
+"NameSelectedGroup" = "그룹 이름";
+"NameSelectedGroupMessage" = "선택한 앱을 그룹화할 폴더 이름을 입력하세요.";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

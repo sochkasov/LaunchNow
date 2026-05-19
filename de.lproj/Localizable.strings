@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "Klassisches Launchpad (Vollbild)";
 "ShowAppName" = "App-Namen anzeigen";
+"EnableGrouping" = "App-Gruppierung aktivieren";
 "ScrollSensitivity" = "Scroll-Empfindlichkeit";
 "Low" = "Niedrig";
 "High" = "Hoch";
@@ -69,5 +70,9 @@
 "Hide" = "Verstecken";
 "ClearHiddenApps" = "Ausgeblendete Apps löschen";
 "MoveToFolder" = "In Ordner verschieben";
+"CreateNewFolder" = "Neuen Ordner erstellen";
+"UngroupFolder" = "Ordner auflösen";
+"NameSelectedGroup" = "Gruppe benennen";
+"NameSelectedGroupMessage" = "Geben Sie einen Ordnernamen ein, um die ausgewählten Apps zu gruppieren.";
 "Gesture" = "4-Finger-Trackpad-Geste";
 "Glasseffect" = "Glaseffekt für Hintergrund aktivieren";

@@ -1,6 +1,7 @@
 //SettingsView
 "Style" = "Launchpad Clásico (Pantalla Completa)";
 "ShowAppName" = "Mostrar nombre de la app";
+"EnableGrouping" = "Activar agrupación de apps";
 "ScrollSensitivity" = "Sensibilidad del desplazamiento";
 "Low" = "Baja";
 "High" = "Alta";
@@ -61,6 +62,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "Mover a carpeta";
+"CreateNewFolder" = "Crear nueva carpeta";
+"UngroupFolder" = "Desagrupar carpeta";
+"NameSelectedGroup" = "Nombre del grupo";
+"NameSelectedGroupMessage" = "Introduce un nombre de carpeta para agrupar las apps seleccionadas.";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

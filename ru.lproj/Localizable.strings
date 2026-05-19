@@ -1,6 +1,7 @@
 //SettingsView
 "Style" = "Классический Launchpad (Полноэкранный)";
 "ShowAppName" = "Показывать названия приложений";
+"EnableGrouping" = "Включить группировку приложений";
 "ScrollSensitivity" = "Чувствительность прокрутки";
 "Low" = "Низкая";
 "High" = "Высокая";
@@ -61,6 +62,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "Переместить в папку";
+"CreateNewFolder" = "Создать новую папку";
+"UngroupFolder" = "Разгруппировать папку";
+"NameSelectedGroup" = "Название группы";
+"NameSelectedGroupMessage" = "Введите название папки для выбранных приложений.";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

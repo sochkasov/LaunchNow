@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "Класически Launchpad (Цял екран)";
 "ShowAppName" = "Покажи името на приложението";
+"EnableGrouping" = "Активиране на групиране на приложения";
 "ScrollSensitivity" = "Чувствителност на превъртане";
 "Low" = "Ниска";
 "High" = "Висока";
@@ -68,6 +69,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "Преместване в папка";
+"CreateNewFolder" = "Създаване на нова папка";
+"UngroupFolder" = "Разгрупиране на папка";
+"NameSelectedGroup" = "Име на групата";
+"NameSelectedGroupMessage" = "Въведете име на папка, за да групирате избраните приложения.";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

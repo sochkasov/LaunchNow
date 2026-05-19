@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "Klassiek Launchpad (volledig scherm)";
 "ShowAppName" = "Toon app namen";
+"EnableGrouping" = "Appgroepering inschakelen";
 "ScrollSensitivity" = "Scroll gevoeligheid";
 "Low" = "Laag";
 "High" = "Hoog";
@@ -68,6 +69,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "Verplaats naar map";
+"CreateNewFolder" = "Nieuwe map aanmaken";
+"UngroupFolder" = "Map opheffen";
+"NameSelectedGroup" = "Groepsnaam";
+"NameSelectedGroupMessage" = "Voer een mapnaam in om de geselecteerde apps te groeperen.";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

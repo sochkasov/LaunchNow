@@ -9,6 +9,7 @@
 //SettingsView
 "Style" = "Stile: Launchpad Classico (A tutto schermo)";
 "ShowAppName" = "Mostra nome app";
+"EnableGrouping" = "Abilita raggruppamento app";
 "ScrollSensitivity" = "Sensibilità scorrimento";
 "Low" = "Bassa";
 "High" = "Alta";
@@ -32,7 +33,7 @@
 "NoAppsFound" = "Nessuna app trovata";
 
 //FolderView
-"FolderName" = "NomeCartella";
+"FolderName" = "Nome cartella";
 
 //FolderInfo
 "Untitled" = "Senza titolo";
@@ -70,5 +71,9 @@
 "Hide" = "Nascondi";
 "ClearHiddenApps" = "Svuota app nascoste";
 "MoveToFolder" = "Sposta nella cartella";
+"CreateNewFolder" = "Crea nuova cartella";
+"UngroupFolder" = "Separa cartella";
+"NameSelectedGroup" = "Nome gruppo";
+"NameSelectedGroupMessage" = "Inserisci un nome di cartella per raggruppare le app selezionate.";
 "Gesture" = "Gesto a 4 dita sul trackpad";
 "Glasseffect" = "Attiva l'effetto vetro per lo sfondo";

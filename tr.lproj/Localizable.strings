@@ -9,6 +9,7 @@
 //SettingsView
 "Style" = "Stil: Klasik Launchpad (Tam Ekran)";
 "ShowAppName" = "Uygulama adını göster";
+"EnableGrouping" = "Uygulama gruplamayı etkinleştir";
 "ScrollSensitivity" = "Kaydırma hassasiyeti";
 "Low" = "Düşük";
 "High" = "Yüksek";
@@ -32,7 +33,7 @@
 "NoAppsFound" = "Uygulama Bulunamadı";
 
 //FolderView
-"FolderName" = "KlasörAdı";
+"FolderName" = "Klasör adı";
 
 //FolderInfo
 "Untitled" = "Adsız";
@@ -70,5 +71,9 @@
 "Hide" = "Gizle";
 "ClearHiddenApps" = "Gizlenmiş uygulamaları temizle";
 "MoveToFolder" = "Klasöre Taşı";
+"CreateNewFolder" = "Yeni klasör oluştur";
+"UngroupFolder" = "Klasörü gruptan çıkar";
+"NameSelectedGroup" = "Grup adı";
+"NameSelectedGroupMessage" = "Seçili uygulamaları gruplamak için bir klasör adı girin.";
 "Gesture" = "4 Parmaklı Touchpad Hareketi";
 "Glasseffect" = "Arkaplan için cam efektini etkinleştir";
