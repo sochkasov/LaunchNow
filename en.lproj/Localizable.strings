@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "Classic Launchpad (Fullscreen)";
 "ShowAppName" = "Show app name";
+"EnableGrouping" = "Enable app grouping";
 "ScrollSensitivity" = "Scrolling sensitivity";
 "Low" = "Low";
 "High" = "High";
@@ -31,7 +32,7 @@
 "NoAppsFound" = "No Apps Found";
 
 //FolderView
-"FolderName" = "FolderName";
+"FolderName" = "Folder Name";
 
 //FolderInfo
 "Untitled" = "Untitled";
@@ -68,6 +69,10 @@
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
 "MoveToFolder" = "Move to Folder";
+"CreateNewFolder" = "Create New Folder";
+"UngroupFolder" = "Ungroup Folder";
+"NameSelectedGroup" = "Name Group";
+"NameSelectedGroupMessage" = "Enter a folder name to group the selected apps.";
 
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

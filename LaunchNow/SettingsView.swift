@@ -50,6 +50,12 @@ struct SettingsView: View {
                         .toggleStyle(.switch)
                 }
                 HStack {
+                    Text(NSLocalizedString("EnableGrouping", comment: "Enable grouping"))
+                    Spacer()
+                    Toggle(isOn: $appStore.isGroupingEnabled) {}
+                        .toggleStyle(.switch)
+                }
+                HStack {
                     Text(NSLocalizedString("Gesture", comment: "Gesture"))
                     Spacer()
                     Toggle(isOn: $appStore.isGlobalPinchEnabled) {}

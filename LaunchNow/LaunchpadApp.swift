@@ -566,7 +566,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) { autoHideIfNeeded() }
     func windowDidResignMain(_ notification: Notification) { autoHideIfNeeded() }
     private func autoHideIfNeeded() {
-        guard !appStore.isSetting, !isAnimatingWindowTransition else { return }
+        guard !appStore.isSetting, !appStore.isModalInteractionActive, !isAnimatingWindowTransition else { return }
         requestHideWindow()
     }
     

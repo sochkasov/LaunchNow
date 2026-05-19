@@ -162,6 +162,13 @@ struct LaunchpadView: View {
     @State private var isPageTransitioning: Bool = false
     @State private var isDragEdgeFlipping: Bool = false
     @StateObject private var scrollCoordinator = ScrollInteractionCoordinator()
+    @State private var areaSelectionStart: CGPoint? = nil
+    @State private var areaSelectionCurrent: CGPoint? = nil
+    @State private var areaSelectionAppIDs: Set<String> = []
+    @State private var areaSelectionDebugEvent: String = "ожидание"
+    @State private var pendingAreaSelectionApps: [(Int, AppInfo)] = []
+    @State private var areaSelectionFolderName: String = ""
+    @State private var isAreaSelectionNamePromptPresented: Bool = false
 
     // Performance: cache pages array to avoid recomputing on every interactive scroll offset update
     @State private var cachedPages: [[LaunchpadItem]] = []
@@ -170,6 +177,9 @@ struct LaunchpadView: View {
     private let folderAnimation: Animation = .easeIn(duration: 0.2)
 
     private var isFolderOpen: Bool { appStore.openFolder != nil }
+    private var areaSelectionDebugEnabled: Bool {
+        ProcessInfo.processInfo.environment["LAUNCHNOW_AREA_SELECTION_DEBUG"] == "1"
+    }
     private var isPagingInteractionActive: Bool {
         isUserSwiping || isSwipeSettling || scrollCoordinator.renderedOffset != 0 || isPageTransitioning
     }
@@ -355,6 +365,52 @@ struct LaunchpadView: View {
                             .offset(x: hStackOffset)
                             .opacity(isFolderOpen ? 0.1 : 1)
                             .allowsHitTesting(!isFolderOpen)
+
+                            AreaSelectionInputOverlay(
+                                isEnabled: canStartAreaSelection,
+                                blockedRects: areaSelectionBlockedRects(containerSize: geo.size,
+                                                                         columnWidth: columnWidth,
+                                                                         appHeight: appHeight),
+                                debugEnabled: areaSelectionDebugEnabled,
+                                onStart: { point in
+                                    areaSelectionDebugEvent = "start \(Int(point.x)),\(Int(point.y))"
+                                    updateAreaSelection(startLocation: point,
+                                                        currentLocation: point,
+                                                        containerSize: geo.size,
+                                                        columnWidth: columnWidth,
+                                                        appHeight: appHeight)
+                                },
+                                onMove: { point in
+                                    areaSelectionDebugEvent = "drag \(Int(point.x)),\(Int(point.y))"
+                                    updateAreaSelection(startLocation: areaSelectionStart ?? point,
+                                                        currentLocation: point,
+                                                        containerSize: geo.size,
+                                                        columnWidth: columnWidth,
+                                                        appHeight: appHeight)
+                                },
+                                onEnd: {
+                                    areaSelectionDebugEvent = "up selected=\(areaSelectionAppIDs.count)"
+                                    finishAreaSelection()
+                                },
+                                onCancel: {
+                                    areaSelectionDebugEvent = "cancel"
+                                    resetAreaSelection()
+                                },
+                                onEmptyClick: {
+                                    areaSelectionDebugEvent = "empty click"
+                                    NSApp.keyWindow?.makeFirstResponder(nil)
+                                    guard appStore.isFullscreenMode,
+                                          appStore.openFolder == nil,
+                                          !appStore.isFolderNameEditing else { return }
+                                    AppDelegate.shared?.requestHideWindow()
+                                },
+                                onDebug: { message in
+                                    areaSelectionDebugEvent = message
+                                }
+                            )
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .zIndex(80)
+                            .allowsHitTesting(canStartAreaSelection || areaSelectionDebugEnabled)
                             
 
                             // 将预览提升到外层坐标空间，避免受到 offset 影响
@@ -363,6 +419,33 @@ struct LaunchpadView: View {
                                     .position(x: dragPreviewPosition.x, y: dragPreviewPosition.y)
                                     .opacity(dragPreviewOpacity)
                                     .zIndex(100)
+                                    .allowsHitTesting(false)
+                            }
+
+                            if let selectionRect = currentAreaSelectionRect {
+                                Rectangle()
+                                    .fill(Color.accentColor.opacity(0.14))
+                                    .overlay(
+                                        Rectangle()
+                                            .stroke(Color.accentColor.opacity(0.8), lineWidth: 1)
+                                    )
+                                    .frame(width: selectionRect.width, height: selectionRect.height)
+                                    .position(x: selectionRect.midX, y: selectionRect.midY)
+                                    .zIndex(90)
+                                    .allowsHitTesting(false)
+                            }
+
+                            if areaSelectionDebugEnabled {
+                                Text(areaSelectionDebugStatus(containerSize: geo.size,
+                                                              columnWidth: columnWidth,
+                                                              appHeight: appHeight))
+                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                    .padding(8)
+                                    .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 6))
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                                    .padding(8)
+                                    .zIndex(120)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -592,6 +675,26 @@ struct LaunchpadView: View {
          .onChange(of: isSearchFieldFocused) { _, focused in
             if focused { isKeyboardNavigationActive = false }
          }
+         .alert(NSLocalizedString("NameSelectedGroup", comment: "Name selected group"), isPresented: $isAreaSelectionNamePromptPresented) {
+             TextField(NSLocalizedString("FolderName", comment: "Folder Name"), text: $areaSelectionFolderName)
+             Button(NSLocalizedString("Cancel", comment: "Cancel"), role: .cancel) {
+                 cancelPendingAreaSelectionFolder()
+             }
+             Button(NSLocalizedString("Confirm", comment: "Confirm")) {
+                 confirmPendingAreaSelectionFolder()
+             }
+         } message: {
+             Text(NSLocalizedString("NameSelectedGroupMessage", comment: "Enter a folder name to group selected apps"))
+         }
+         .onChange(of: isAreaSelectionNamePromptPresented) { _, isPresented in
+             appStore.isModalInteractionActive = isPresented
+             if !isPresented, !pendingAreaSelectionApps.isEmpty {
+                 cancelPendingAreaSelectionFolder()
+             }
+         }
+         .onDisappear {
+             appStore.isModalInteractionActive = false
+         }
          .onAppear {
              setupKeyHandlers()
              setupInitialSelection()
@@ -626,7 +729,7 @@ struct LaunchpadView: View {
               // 监听按键修饰符变化（Option 模式）
               if let existing = flagsMonitor { NSEvent.removeMonitor(existing) }
               flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged]) { event in
-                  let isOptionDown = event.modifierFlags.contains(.option)
+                  let isOptionDown = appStore.isGroupingEnabled && event.modifierFlags.contains(.option)
                   if appStore.isOptionFolderMode != isOptionDown {
                       appStore.isOptionFolderMode = isOptionDown
                   }
@@ -1218,7 +1321,7 @@ extension LaunchpadView {
                 item: item,
                 iconSize: iconSize,
                 labelWidth: labelWidth,
-                isSelected: isSelected,
+                isSelected: isSelected || isAreaSelected(item),
                 showAppNameBelowIcon: appStore.showAppNameBelowIcon,
                 shouldAllowHover: shouldAllowHover,
                 externalScale: isCenterCreatingTarget ? 1.2 : nil,
@@ -1229,16 +1332,24 @@ extension LaunchpadView {
             .frame(height: appHeight)
             // 保持稳定的视图身份，避免在文件夹更新后中断拖拽手势
             .id(item.id)
-            .contextMenu {
-                if case .app(let app) = item, !appStore.folders.isEmpty {
-                    Menu(NSLocalizedString("MoveToFolder", comment: "Move to folder")) {
-                        ForEach(appStore.folders) { folder in
-                            Button(action: {
+            .overlay {
+                if appStore.isGroupingEnabled {
+                    if case .app(let app) = item {
+                        AppItemContextMenuOverlay(
+                            folders: appStore.folders,
+                            onMoveToFolder: { folder in
                                 appStore.addAppToFolder(app, folder: folder)
-                            }) {
-                                Label(folder.name, systemImage: "folder")
+                            },
+                            onCreateFolder: {
+                                createFolderFromContextMenu(app)
                             }
-                        }
+                        )
+                    } else if case .folder(let folder) = item {
+                        FolderItemContextMenuOverlay(
+                            onUngroup: {
+                                appStore.ungroupFolder(folder)
+                            }
+                        )
                     }
                 }
             }
@@ -1276,8 +1387,555 @@ extension LaunchpadView {
             }
         }
     }
+
+    private func createFolderFromContextMenu(_ app: AppInfo) {
+        guard appStore.isGroupingEnabled else { return }
+        let insertIndex = appStore.items.firstIndex { candidate in
+            if case .app(let candidateApp) = candidate {
+                return candidateApp == app
+            }
+            return false
+        }
+        let folder = appStore.createFolder(with: [app], insertAt: insertIndex)
+        withAnimation(folderAnimation) {
+            appStore.openFolder = folder
+        }
+    }
+
+    private var currentAreaSelectionRect: CGRect? {
+        guard let start = areaSelectionStart, let current = areaSelectionCurrent else { return nil }
+        let origin = CGPoint(x: min(start.x, current.x), y: min(start.y, current.y))
+        let size = CGSize(width: abs(current.x - start.x), height: abs(current.y - start.y))
+        guard size.width >= 4 || size.height >= 4 else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private func isAreaSelected(_ item: LaunchpadItem) -> Bool {
+        guard case .app(let app) = item else { return false }
+        return areaSelectionAppIDs.contains(app.id)
+    }
+
+    private func areaSelectionBlockedRects(containerSize: CGSize,
+                                           columnWidth: CGFloat,
+                                           appHeight: CGFloat) -> [CGRect] {
+        let pageStart = appStore.currentPage * config.itemsPerPage
+        let pageEnd = min(pageStart + config.itemsPerPage, currentItems.count)
+        guard pageStart < pageEnd else { return [] }
+
+        return (pageStart..<pageEnd).compactMap { globalIndex in
+            guard currentItems.indices.contains(globalIndex) else { return nil }
+            if case .empty = currentItems[globalIndex] { return nil }
+
+            let origin = cellOrigin(for: globalIndex,
+                                    in: containerSize,
+                                    pageIndex: appStore.currentPage,
+                                    columnWidth: columnWidth,
+                                    appHeight: appHeight)
+            return CGRect(x: origin.x,
+                          y: origin.y,
+                          width: columnWidth,
+                          height: appHeight)
+                .insetBy(dx: columnWidth * 0.12, dy: appHeight * 0.12)
+        }
+    }
+
+    private func areaSelectionDebugStatus(containerSize: CGSize,
+                                          columnWidth: CGFloat,
+                                          appHeight: CGFloat) -> String {
+        let blockedCount = areaSelectionBlockedRects(containerSize: containerSize,
+                                                     columnWidth: columnWidth,
+                                                     appHeight: appHeight).count
+        return [
+            "area enabled=\(canStartAreaSelection)",
+            "drag=\(draggingItem != nil)",
+            "folder=\(isFolderOpen)",
+            "search=\(!appStore.searchText.isEmpty)",
+            "edit=\(appStore.isFolderNameEditing)",
+            "paging=\(isPagingInteractionActive)",
+            "size=\(Int(containerSize.width))x\(Int(containerSize.height))",
+            "blocked=\(blockedCount)",
+            "selected=\(areaSelectionAppIDs.count)",
+            "event=\(areaSelectionDebugEvent)"
+        ].joined(separator: " ")
+    }
+
+    private func updateAreaSelection(startLocation: CGPoint,
+                                     currentLocation: CGPoint,
+                                     containerSize: CGSize,
+                                     columnWidth: CGFloat,
+                                     appHeight: CGFloat) {
+        guard canStartAreaSelection else {
+            resetAreaSelection()
+            return
+        }
+
+        if areaSelectionStart == nil {
+            guard isAreaSelectionStartPointAllowed(startLocation,
+                                                   containerSize: containerSize,
+                                                   columnWidth: columnWidth,
+                                                   appHeight: appHeight) else {
+                return
+            }
+            areaSelectionStart = startLocation
+            areaSelectionCurrent = startLocation
+            areaSelectionAppIDs = []
+            isKeyboardNavigationActive = false
+        }
+
+        areaSelectionCurrent = currentLocation
+        updateAreaSelectionItems(containerSize: containerSize,
+                                 columnWidth: columnWidth,
+                                 appHeight: appHeight)
+    }
+
+    private var canStartAreaSelection: Bool {
+        draggingItem == nil &&
+        !isFolderOpen &&
+        appStore.isGroupingEnabled &&
+        appStore.searchText.isEmpty &&
+        !appStore.isFolderNameEditing &&
+        !isPagingInteractionActive
+    }
+
+    private func isAreaSelectionStartPointAllowed(_ point: CGPoint,
+                                                  containerSize: CGSize,
+                                                  columnWidth: CGFloat,
+                                                  appHeight: CGFloat) -> Bool {
+        let pageStart = appStore.currentPage * config.itemsPerPage
+        let pageEnd = min(pageStart + config.itemsPerPage, currentItems.count)
+        guard pageStart < pageEnd else { return true }
+
+        for globalIndex in pageStart..<pageEnd {
+            guard currentItems.indices.contains(globalIndex) else { continue }
+            if case .empty = currentItems[globalIndex] { continue }
+
+            let origin = cellOrigin(for: globalIndex,
+                                    in: containerSize,
+                                    pageIndex: appStore.currentPage,
+                                    columnWidth: columnWidth,
+                                    appHeight: appHeight)
+            let cellRect = CGRect(x: origin.x,
+                                  y: origin.y,
+                                  width: columnWidth,
+                                  height: appHeight)
+                .insetBy(dx: columnWidth * 0.12, dy: appHeight * 0.12)
+            if cellRect.contains(point) {
+                return false
+            }
+        }
+
+        return true
+    }
+
+    private func updateAreaSelectionItems(containerSize: CGSize,
+                                          columnWidth: CGFloat,
+                                          appHeight: CGFloat) {
+        guard let selectionRect = currentAreaSelectionRect,
+              pages.indices.contains(appStore.currentPage) else {
+            areaSelectionAppIDs = []
+            return
+        }
+
+        let pageStart = appStore.currentPage * config.itemsPerPage
+        let pageEnd = min(pageStart + config.itemsPerPage, currentItems.count)
+        guard pageStart < pageEnd else {
+            areaSelectionAppIDs = []
+            return
+        }
+
+        var selected = Set<String>()
+        for globalIndex in pageStart..<pageEnd {
+            guard currentItems.indices.contains(globalIndex),
+                  case .app(let app) = currentItems[globalIndex] else {
+                continue
+            }
+            let origin = cellOrigin(for: globalIndex,
+                                    in: containerSize,
+                                    pageIndex: appStore.currentPage,
+                                    columnWidth: columnWidth,
+                                    appHeight: appHeight)
+            let cellRect = CGRect(x: origin.x,
+                                  y: origin.y,
+                                  width: columnWidth,
+                                  height: appHeight)
+                .insetBy(dx: columnWidth * 0.12, dy: appHeight * 0.12)
+            if selectionRect.intersects(cellRect) {
+                selected.insert(app.id)
+            }
+        }
+        areaSelectionAppIDs = selected
+    }
+
+    private func finishAreaSelection() {
+        defer { resetAreaSelection() }
+
+        guard appStore.isGroupingEnabled else { return }
+        guard areaSelectionAppIDs.count >= 2 else { return }
+
+        let selectedAppsWithIndex: [(Int, AppInfo)] = appStore.items.enumerated().compactMap { index, item in
+            guard case .app(let app) = item,
+                  areaSelectionAppIDs.contains(app.id) else {
+                return nil
+            }
+            return (index, app)
+        }
+
+        guard selectedAppsWithIndex.count >= 2,
+              selectedAppsWithIndex.map(\.0).min() != nil else {
+            return
+        }
+
+        pendingAreaSelectionApps = selectedAppsWithIndex.sorted { $0.0 < $1.0 }
+        areaSelectionFolderName = ""
+        appStore.isModalInteractionActive = true
+        DispatchQueue.main.async {
+            isAreaSelectionNamePromptPresented = true
+        }
+    }
+
+    private func confirmPendingAreaSelectionFolder() {
+        guard appStore.isGroupingEnabled else {
+            cancelPendingAreaSelectionFolder()
+            return
+        }
+        let folderName = areaSelectionFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !folderName.isEmpty,
+              pendingAreaSelectionApps.count >= 2,
+              let insertIndex = pendingAreaSelectionApps.map(\.0).min() else {
+            cancelPendingAreaSelectionFolder()
+            return
+        }
+
+        let folder = appStore.createFolder(with: pendingAreaSelectionApps.map(\.1),
+                                           name: folderName,
+                                           insertAt: insertIndex)
+        withAnimation(folderAnimation) {
+            appStore.openFolder = folder
+        }
+        cancelPendingAreaSelectionFolder()
+    }
+
+    private func cancelPendingAreaSelectionFolder() {
+        pendingAreaSelectionApps = []
+        areaSelectionFolderName = ""
+        isAreaSelectionNamePromptPresented = false
+        appStore.isModalInteractionActive = false
+    }
+
+    private func resetAreaSelection() {
+        areaSelectionStart = nil
+        areaSelectionCurrent = nil
+        areaSelectionAppIDs = []
+    }
 }
 
+private struct FolderItemContextMenuOverlay: NSViewRepresentable {
+    let onUngroup: () -> Void
+
+    func makeNSView(context: Context) -> ContextMenuHostingView {
+        let view = ContextMenuHostingView()
+        view.onUngroup = onUngroup
+        return view
+    }
+
+    func updateNSView(_ nsView: ContextMenuHostingView, context: Context) {
+        nsView.onUngroup = onUngroup
+    }
+
+    final class ContextMenuHostingView: NSView {
+        var onUngroup: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = window?.currentEvent ?? NSApp.currentEvent else {
+                return nil
+            }
+            if event.type == .rightMouseDown {
+                return self
+            }
+            if event.type == .leftMouseDown, event.modifierFlags.contains(.control) {
+                return self
+            }
+            return nil
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            showContextMenu(with: event)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) {
+                showContextMenu(with: event)
+            } else {
+                super.mouseDown(with: event)
+            }
+        }
+
+        private func showContextMenu(with event: NSEvent) {
+            let menu = NSMenu()
+            let ungroupItem = NSMenuItem(title: NSLocalizedString("UngroupFolder", comment: "Ungroup folder"), action: #selector(ungroupFolder), keyEquivalent: "")
+            ungroupItem.target = self
+            menu.addItem(ungroupItem)
+
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        }
+
+        @objc private func ungroupFolder() {
+            onUngroup?()
+        }
+    }
+}
+
+private struct AppItemContextMenuOverlay: NSViewRepresentable {
+    let folders: [FolderInfo]
+    let onMoveToFolder: (FolderInfo) -> Void
+    let onCreateFolder: () -> Void
+
+    func makeNSView(context: Context) -> ContextMenuHostingView {
+        let view = ContextMenuHostingView()
+        view.folders = folders
+        view.onMoveToFolder = onMoveToFolder
+        view.onCreateFolder = onCreateFolder
+        return view
+    }
+
+    func updateNSView(_ nsView: ContextMenuHostingView, context: Context) {
+        nsView.folders = folders
+        nsView.onMoveToFolder = onMoveToFolder
+        nsView.onCreateFolder = onCreateFolder
+    }
+
+    final class ContextMenuHostingView: NSView {
+        var folders: [FolderInfo] = []
+        var onMoveToFolder: ((FolderInfo) -> Void)?
+        var onCreateFolder: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = window?.currentEvent ?? NSApp.currentEvent else {
+                return nil
+            }
+            if event.type == .rightMouseDown {
+                return self
+            }
+            if event.type == .leftMouseDown, event.modifierFlags.contains(.control) {
+                return self
+            }
+            return nil
+        }
+
+        override func rightMouseDown(with event: NSEvent) {
+            showContextMenu(with: event)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) {
+                showContextMenu(with: event)
+            } else {
+                super.mouseDown(with: event)
+            }
+        }
+
+        private func showContextMenu(with event: NSEvent) {
+            let menu = NSMenu()
+            let moveMenu = NSMenu()
+
+            if folders.isEmpty {
+                let emptyItem = NSMenuItem(title: NSLocalizedString("NoFolders", comment: "No folders"), action: nil, keyEquivalent: "")
+                emptyItem.isEnabled = false
+                moveMenu.addItem(emptyItem)
+            } else {
+                for folder in folders {
+                    let item = NSMenuItem(title: folder.name, action: #selector(moveToFolder(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = folder.id
+                    moveMenu.addItem(item)
+                }
+            }
+
+            let moveItem = NSMenuItem(title: NSLocalizedString("MoveToFolder", comment: "Move to folder"), action: nil, keyEquivalent: "")
+            moveItem.submenu = moveMenu
+            menu.addItem(moveItem)
+            menu.addItem(.separator())
+
+            let createItem = NSMenuItem(title: NSLocalizedString("CreateNewFolder", comment: "Create new folder"), action: #selector(createFolder), keyEquivalent: "")
+            createItem.target = self
+            menu.addItem(createItem)
+
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        }
+
+        @objc private func moveToFolder(_ sender: NSMenuItem) {
+            guard let folderId = sender.representedObject as? String,
+                  let folder = folders.first(where: { $0.id == folderId }) else { return }
+            onMoveToFolder?(folder)
+        }
+
+        @objc private func createFolder() {
+            onCreateFolder?()
+        }
+    }
+}
+
+private struct AreaSelectionInputOverlay: NSViewRepresentable {
+    let isEnabled: Bool
+    let blockedRects: [CGRect]
+    let debugEnabled: Bool
+    let onStart: (CGPoint) -> Void
+    let onMove: (CGPoint) -> Void
+    let onEnd: () -> Void
+    let onCancel: () -> Void
+    let onEmptyClick: () -> Void
+    let onDebug: (String) -> Void
+
+    func makeNSView(context: Context) -> AreaSelectionInputView {
+        let view = AreaSelectionInputView()
+        view.update(isEnabled: isEnabled,
+                    blockedRects: blockedRects,
+                    debugEnabled: debugEnabled,
+                    onStart: onStart,
+                    onMove: onMove,
+                    onEnd: onEnd,
+                    onCancel: onCancel,
+                    onEmptyClick: onEmptyClick,
+                    onDebug: onDebug)
+        return view
+    }
+
+    func updateNSView(_ nsView: AreaSelectionInputView, context: Context) {
+        nsView.update(isEnabled: isEnabled,
+                      blockedRects: blockedRects,
+                      debugEnabled: debugEnabled,
+                      onStart: onStart,
+                      onMove: onMove,
+                      onEnd: onEnd,
+                      onCancel: onCancel,
+                      onEmptyClick: onEmptyClick,
+                      onDebug: onDebug)
+    }
+
+    final class AreaSelectionInputView: NSView {
+        var isSelectionEnabled = false
+        var isDebugEnabled = false
+        var blockedRects: [CGRect] = []
+        var onStart: ((CGPoint) -> Void)?
+        var onMove: ((CGPoint) -> Void)?
+        var onEnd: (() -> Void)?
+        var onCancel: (() -> Void)?
+        var onEmptyClick: (() -> Void)?
+        var onDebug: ((String) -> Void)?
+
+        private var isSelecting = false
+        private var startPoint: CGPoint = .zero
+
+        override var isFlipped: Bool { true }
+
+        func update(isEnabled: Bool,
+                    blockedRects: [CGRect],
+                    debugEnabled: Bool,
+                    onStart: @escaping (CGPoint) -> Void,
+                    onMove: @escaping (CGPoint) -> Void,
+                    onEnd: @escaping () -> Void,
+                    onCancel: @escaping () -> Void,
+                    onEmptyClick: @escaping () -> Void,
+                    onDebug: @escaping (String) -> Void) {
+            isSelectionEnabled = isEnabled
+            isDebugEnabled = debugEnabled
+            self.blockedRects = blockedRects
+            self.onStart = onStart
+            self.onMove = onMove
+            self.onEnd = onEnd
+            self.onCancel = onCancel
+            self.onEmptyClick = onEmptyClick
+            self.onDebug = onDebug
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = window?.currentEvent ?? NSApp.currentEvent else {
+                report("hit no event")
+                return nil
+            }
+            guard event.type == .leftMouseDown else { return nil }
+            guard isSelectionEnabled else {
+                report("hit disabled")
+                return nil
+            }
+            guard !event.modifierFlags.contains(.control) else {
+                report("hit control")
+                return nil
+            }
+
+            let localPoint = convert(point, from: superview)
+            guard bounds.contains(localPoint) else {
+                report("hit outside \(Int(localPoint.x)),\(Int(localPoint.y))")
+                return nil
+            }
+            guard !blockedRects.contains(where: { $0.contains(localPoint) }) else {
+                report("hit app \(Int(localPoint.x)),\(Int(localPoint.y))")
+                return nil
+            }
+
+            report("hit empty \(Int(localPoint.x)),\(Int(localPoint.y))")
+            return self
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard isSelectionEnabled, !event.modifierFlags.contains(.control) else {
+                report("down blocked")
+                onCancel?()
+                return
+            }
+
+            let point = convert(event.locationInWindow, from: nil)
+            guard bounds.contains(point),
+                  !blockedRects.contains(where: { $0.contains(point) }) else {
+                report("down invalid \(Int(point.x)),\(Int(point.y))")
+                onCancel?()
+                return
+            }
+
+            isSelecting = true
+            startPoint = point
+            report("down \(Int(point.x)),\(Int(point.y))")
+            onStart?(point)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard isSelecting else { return }
+            onMove?(clampedPoint(from: event))
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard isSelecting else { return }
+            defer { isSelecting = false }
+
+            let endPoint = clampedPoint(from: event)
+            if hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y) < 4 {
+                onCancel?()
+                onEmptyClick?()
+                return
+            }
+
+            onMove?(endPoint)
+            onEnd?()
+        }
+
+        override func cancelOperation(_ sender: Any?) {
+            isSelecting = false
+            onCancel?()
+        }
+
+        private func clampedPoint(from event: NSEvent) -> CGPoint {
+            let point = convert(event.locationInWindow, from: nil)
+            return CGPoint(x: min(max(point.x, bounds.minX), bounds.maxX),
+                           y: min(max(point.y, bounds.minY), bounds.maxY))
+        }
+
+        private func report(_ message: String) {
+            guard isDebugEnabled else { return }
+            onDebug?(message)
+            NSLog("LaunchNow area-selection: %@", message)
+        }
+    }
+}
 
 // MARK: - Drag math helpers
 extension LaunchpadView {
@@ -1762,7 +2420,7 @@ extension LaunchpadView {
         isSettlingDrop = true
         
         // Option 模式：如果没有成功创建/加入文件夹，则撤销放置并回弹
-        if appStore.isOptionFolderMode {
+        if appStore.isGroupingEnabled && appStore.isOptionFolderMode {
             if appStore.isDragCreatingFolder {
                 // 将在后续文件夹逻辑中处理
             } else {
@@ -1797,7 +2455,7 @@ extension LaunchpadView {
         }
         
         // 处理文件夹创建逻辑
-        if appStore.isDragCreatingFolder, case .app(let app) = dragging {
+        if appStore.isGroupingEnabled, appStore.isDragCreatingFolder, case .app(let app) = dragging {
             if let targetApp = appStore.folderCreationTarget {
                 if let insertAt = appStore.items.firstIndex(where: {
                     if case .app(let candidate) = $0 {
@@ -2046,7 +2704,7 @@ extension LaunchpadView {
                                        columnWidth: columnWidth,
                                        appHeight: appHeight),
            currentItems.indices.contains(hoveringIndex) {
-            if appStore.isOptionFolderMode {
+            if appStore.isGroupingEnabled && appStore.isOptionFolderMode {
                 // 仅允许在中心区域触发文件夹创建/加入；不设置 pendingDropIndex 以禁止让位
                 let isCenter = isPointInCenterArea(point: dragPreviewPosition,
                                                    targetIndex: hoveringIndex,
@@ -2070,7 +2728,7 @@ extension LaunchpadView {
         }
 
         if flipPageIfNeeded(at: point, in: containerSize) {
-            if appStore.isOptionFolderMode {
+            if appStore.isGroupingEnabled && appStore.isOptionFolderMode {
                 pendingDropIndex = nil
             } else {
                 pendingDropIndex = predictedDropIndex(for: point, in: containerSize, columnWidth: columnWidth, appHeight: appHeight)
@@ -2110,6 +2768,12 @@ extension LaunchpadView {
     }
     
     private func handleAppHover(dragging: LaunchpadItem, targetApp: AppInfo, hoveringIndex: Int, isInCenterArea: Bool) {
+        guard appStore.isGroupingEnabled else {
+            clearHoveringState()
+            pendingDropIndex = hoveringIndex
+            return
+        }
+
         if dragging == .app(targetApp) {
             // Hovering over ourselves due to reorder shifting the dragged item into this slot.
             // Look up the ORIGINAL item at this grid position so folder creation still works.
@@ -2157,6 +2821,12 @@ extension LaunchpadView {
     }
     
     private func handleFolderHover(dragging: LaunchpadItem, hoveringIndex: Int, isInCenterArea: Bool) {
+        guard appStore.isGroupingEnabled else {
+            clearHoveringState()
+            pendingDropIndex = hoveringIndex
+            return
+        }
+
         if case .app = dragging {
             let now = Date()
             let candidateChanged = folderHoverCandidateIndex != hoveringIndex || !isInCenterArea

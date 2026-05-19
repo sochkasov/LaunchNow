@@ -34,8 +34,15 @@ struct FolderInfo: Identifiable, Equatable {
     // Build a cache key that reflects folder id, requested side, and the first 4 app ids
     private func folderIconCacheKey(side: CGFloat) -> String {
         let normalizedSide = max(16, side)
-        let appIds = apps.prefix(4).map { $0.id }.joined(separator: ",")
+        let appIds = uniqueAppsForIcon.prefix(4).map { $0.id }.joined(separator: ",")
         return "folderIcon:\(id):\(Int(normalizedSide)):[\(appIds)]"
+    }
+
+    private var uniqueAppsForIcon: [AppInfo] {
+        var seenPaths = Set<String>()
+        return apps.filter { app in
+            seenPaths.insert(app.url.path).inserted
+        }
     }
 
     let id: String
@@ -95,17 +102,77 @@ struct FolderInfo: Identifiable, Equatable {
             let innerInset = round(contentRect.width * 0.08)
             let innerRect = contentRect.insetBy(dx: innerInset, dy: innerInset)
 
-            let spacing = max(2, round(innerRect.width * 0.04))
+            let visibleApps = Array(uniqueAppsForIcon.prefix(4))
+            let spacing = max(2, round(innerRect.width * 0.05))
             let tile = floor((innerRect.width - spacing) / 2)
-            let startX = innerRect.minX
-            let topY = innerRect.maxY
+            let smallTile = tile
+            let singleTile = floor(innerRect.width * 0.72)
 
-            for (index, app) in apps.prefix(4).enumerated() {
-                let rowTopFirst = index / 2
-                let col = index % 2
-                let x = startX + CGFloat(col) * (tile + spacing)
-                let y = topY - CGFloat(rowTopFirst + 1) * tile - CGFloat(rowTopFirst) * spacing
-                let iconRect = NSRect(x: x, y: y, width: tile, height: tile)
+            let slotRects: [NSRect] = {
+                switch visibleApps.count {
+                case 1:
+                    return [
+                        NSRect(x: innerRect.midX - singleTile / 2,
+                               y: innerRect.midY - singleTile / 2,
+                               width: singleTile,
+                               height: singleTile)
+                    ]
+                case 2:
+                    let totalWidth = smallTile * 2 + spacing
+                    let y = innerRect.midY - smallTile / 2
+                    return [
+                        NSRect(x: innerRect.midX - totalWidth / 2,
+                               y: y,
+                               width: smallTile,
+                               height: smallTile),
+                        NSRect(x: innerRect.midX - totalWidth / 2 + smallTile + spacing,
+                               y: y,
+                               width: smallTile,
+                               height: smallTile)
+                    ]
+                case 3:
+                    let topY = innerRect.midY + spacing / 2
+                    let bottomY = innerRect.midY - smallTile - spacing / 2
+                    return [
+                        NSRect(x: innerRect.midX - smallTile - spacing / 2,
+                               y: topY,
+                               width: smallTile,
+                               height: smallTile),
+                        NSRect(x: innerRect.midX + spacing / 2,
+                               y: topY,
+                               width: smallTile,
+                               height: smallTile),
+                        NSRect(x: innerRect.midX - smallTile / 2,
+                               y: bottomY,
+                               width: smallTile,
+                               height: smallTile)
+                    ]
+                default:
+                    let startX = innerRect.midX - smallTile - spacing / 2
+                    let bottomY = innerRect.midY - smallTile - spacing / 2
+                    let topY = innerRect.midY + spacing / 2
+                    return [
+                        NSRect(x: startX,
+                               y: topY,
+                               width: smallTile,
+                               height: smallTile),
+                        NSRect(x: startX + smallTile + spacing,
+                               y: topY,
+                               width: smallTile,
+                               height: smallTile),
+                        NSRect(x: startX,
+                               y: bottomY,
+                               width: smallTile,
+                               height: smallTile),
+                        NSRect(x: startX + smallTile + spacing,
+                               y: bottomY,
+                               width: smallTile,
+                               height: smallTile)
+                    ]
+                }
+            }()
+
+            for (app, iconRect) in zip(visibleApps, slotRects) {
 
                 // Fallback: if app icon is empty, use system file icon
                 let iconToDraw: NSImage = {

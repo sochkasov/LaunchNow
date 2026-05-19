@@ -47,6 +47,18 @@ final class AppStore: ObservableObject {
         }
     }
 
+    @Published var isGroupingEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(isGroupingEnabled, forKey: "isGroupingEnabled")
+            if !isGroupingEnabled {
+                isOptionFolderMode = false
+                isDragCreatingFolder = false
+                folderCreationTarget = nil
+            }
+            triggerGridRefresh()
+        }
+    }
+
     @Published var isGlobalPinchEnabled: Bool = false {
         didSet {
             UserDefaults.standard.set(isGlobalPinchEnabled, forKey: "isGlobalPinchEnabled")
@@ -108,6 +120,7 @@ final class AppStore: ObservableObject {
     @Published var folderCreationTarget: AppInfo? = nil
     @Published var openFolderActivatedByKeyboard: Bool = false
     @Published var isFolderNameEditing: Bool = false
+    @Published var isModalInteractionActive: Bool = false
     @Published var handoffDraggingApp: AppInfo? = nil
     @Published var handoffDragScreenLocation: CGPoint? = nil
     
@@ -144,6 +157,15 @@ final class AppStore: ObservableObject {
     
     // 计算属性
     private var itemsPerPage: Int { 35 }
+
+    private func appByPathMap(from sourceApps: [AppInfo]) -> [String: AppInfo] {
+        var result: [String: AppInfo] = [:]
+        result.reserveCapacity(sourceApps.count)
+        for app in sourceApps where result[app.url.path] == nil {
+            result[app.url.path] = app
+        }
+        return result
+    }
     
     private let systemDefaultSearchPaths: [String] = [
         "/Applications",
@@ -301,6 +323,7 @@ final class AppStore: ObservableObject {
             self.iconScale = 0.8
         }
         self.showAppNameBelowIcon = UserDefaults.standard.object(forKey: "showAppNameBelowIcon") as? Bool ?? true
+        self.isGroupingEnabled = UserDefaults.standard.object(forKey: "isGroupingEnabled") as? Bool ?? true
         self.isGlobalPinchEnabled = UserDefaults.standard.bool(forKey: "isGlobalPinchEnabled")
         self.isGlasseffectEnabled = UserDefaults.standard.bool(forKey: "isGlasseffectEnabled")
         
@@ -503,7 +526,7 @@ final class AppStore: ObservableObject {
             var newApps: [AppInfo] = []
             var existingAppPaths = Set<String>()
             
-            let uniqueAppByPath = Dictionary(uniqueKeysWithValues: uniqueApps.map { ($0.url.path, $0) })
+            let uniqueAppByPath = self.appByPathMap(from: uniqueApps)
 
             // 首先保持现有应用的顺序，同时采用本次扫描到的新图标/名称
             for app in self.apps {
@@ -545,7 +568,7 @@ final class AppStore: ObservableObject {
         var updatedApps: [AppInfo] = []
         var newAppsToAdd: [AppInfo] = []
         
-        let scannedAppByPath = Dictionary(uniqueKeysWithValues: newApps.map { ($0.url.path, $0) })
+        let scannedAppByPath = appByPathMap(from: newApps)
 
         // 第一步：保持现有应用的顺序，只更新仍然存在的应用信息与图标
         for app in self.apps {
@@ -1368,7 +1391,7 @@ final class AppStore: ObservableObject {
     }
 
     private func refreshAppSnapshotsInFolders() {
-        let appByPath = Dictionary(uniqueKeysWithValues: apps.map { ($0.url.path, $0) })
+        let appByPath = appByPathMap(from: apps)
         var didChange = false
 
         for folderIndex in folders.indices {
@@ -1430,11 +1453,15 @@ final class AppStore: ObservableObject {
     }
 
     func createFolder(with apps: [AppInfo], name: String = NSLocalizedString("Untitled", comment: "Untitled"), insertAt insertIndex: Int?) -> FolderInfo {
-        let folder = FolderInfo(name: name, apps: apps)
+        var seenPaths = Set<String>()
+        let uniqueApps = apps.filter { app in
+            seenPaths.insert(app.url.path).inserted
+        }
+        let folder = FolderInfo(name: name, apps: uniqueApps)
         folders.append(folder)
 
         // 从应用列表中移除已添加到文件夹的应用（顶层 apps）
-        for app in apps {
+        for app in uniqueApps {
             self.apps.removeAll { $0 == app }
         }
 
@@ -1443,7 +1470,7 @@ final class AppStore: ObservableObject {
         // 找出这些 app 的位置
         var indices: [Int] = []
         for (idx, item) in newItems.enumerated() {
-            if case let .app(a) = item, apps.contains(a) { indices.append(idx) }
+            if case let .app(a) = item, uniqueApps.contains(a) { indices.append(idx) }
         }
         // 将涉及的 app 槽位先置空
         for idx in indices { newItems[idx] = .empty(UUID().uuidString) }
@@ -1602,6 +1629,69 @@ final class AppStore: ObservableObject {
         // 刷新缓存，确保搜索时能找到从文件夹移除的应用（在重建之后刷新）
         refreshCacheAfterFolderOperation()
         
+        saveAllOrder()
+    }
+
+    func ungroupFolder(_ folder: FolderInfo) {
+        guard let folderIndex = folders.firstIndex(where: { $0.id == folder.id }) else { return }
+
+        let folderApps = folders[folderIndex].apps
+        guard !folderApps.isEmpty else {
+            folders.remove(at: folderIndex)
+            pruneEmptyFolders()
+            return
+        }
+
+        var seenPaths = Set<String>()
+        let uniqueApps = folderApps.filter { app in
+            seenPaths.insert(app.url.path).inserted
+        }
+
+        folders.remove(at: folderIndex)
+
+        for app in uniqueApps {
+            apps.removeAll { $0.url.path == app.url.path }
+            apps.append(app)
+        }
+        apps.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
+        var newItems = items
+        let targetIndex = newItems.firstIndex { item in
+            if case .folder(let candidate) = item {
+                return candidate.id == folder.id
+            }
+            return false
+        } ?? newItems.count
+
+        for idx in newItems.indices {
+            switch newItems[idx] {
+            case .folder(let candidate) where candidate.id == folder.id:
+                newItems[idx] = .empty(UUID().uuidString)
+            case .app(let app) where seenPaths.contains(app.url.path):
+                newItems[idx] = .empty(UUID().uuidString)
+            default:
+                break
+            }
+        }
+
+        for (offset, app) in uniqueApps.enumerated() {
+            newItems = cascadeInsert(into: newItems, item: .app(app), at: targetIndex + offset)
+        }
+
+        withAnimation(LNAnimations.easeInOut) {
+            items = newItems
+            compactItemsWithinPages()
+            triggerGridRefresh()
+        }
+
+        if openFolder?.id == folder.id {
+            openFolder = nil
+        }
+
+        triggerFolderUpdate()
+        refreshFilteredItemsImmediately()
+        refreshCacheAfterFolderOperation()
+        removeEmptyPages()
         saveAllOrder()
     }
     
@@ -2497,7 +2587,7 @@ final class AppStore: ObservableObject {
         }
         
         // 构建应用路径到应用对象的映射
-        let appPathMap = Dictionary(uniqueKeysWithValues: apps.map { ($0.url.path, $0) })
+        let appPathMap = appByPathMap(from: apps)
         
         // 重建items数组
         var newItems: [LaunchpadItem] = []

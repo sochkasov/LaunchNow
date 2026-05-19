@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "クラシック Launchpad (全画面)";
 "ShowAppName" = "アプリ名の表示";
+"EnableGrouping" = "アプリのグループ化を有効にする";
 "ScrollSensitivity" = "スクロールの感度";
 "Low" = "低い";
 "High" = "高い";
@@ -68,6 +69,10 @@
 "NoHiddenApps" = "No hidden apps";
 "Hide" = "Hide";
 "ClearHiddenApps" = "Clear hidden";
-"MoveToFolder" = "Move to Folder";
+"MoveToFolder" = "フォルダーに移動";
+"CreateNewFolder" = "新規フォルダーを作成";
+"UngroupFolder" = "フォルダーを解除";
+"NameSelectedGroup" = "グループ名";
+"NameSelectedGroupMessage" = "選択したアプリをグループ化するフォルダー名を入力してください。";
 "Gesture" = "4-Finger Trackpad Gesture";
 "Glasseffect" = "Enable Glass Effect Background";

@@ -8,6 +8,7 @@
 //SettingsView
 "Style" = "经典启动台界面（全屏）";
 "ShowAppName" = "显示应用名称";
+"EnableGrouping" = "启用应用分组";
 "ScrollSensitivity" = "滚动灵敏度";
 "Low" = "低";
 "High" = "高";
@@ -74,7 +75,10 @@
 "Hide" = "隐藏";
 "ClearHiddenApps" = "清空隐藏";
 "MoveToFolder" = "移动到文件夹";
+"CreateNewFolder" = "创建新文件夹";
+"UngroupFolder" = "取消文件夹分组";
+"NameSelectedGroup" = "为分组命名";
+"NameSelectedGroupMessage" = "输入文件夹名称以将所选应用分组。";
 
 "Gesture" = "四指触控板手势";
 "Glasseffect" = "启用玻璃效果背景";
-
